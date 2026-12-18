@@ -2,7 +2,7 @@
 
 @AGENTS.md
 
-**Current version: `0.51.48`** — defined in `src/config.py` as `VERSION`.
+Current version: see `VERSION` in `src/config.py`.
 
 Telegram bot that bridges messages to Claude Code's `--print` mode via subprocess, providing a conversational AI assistant through Telegram.
 
@@ -207,65 +207,10 @@ Three-layer safety system prevents the bot from going silent after a bad deploy:
 
 ### Deploy Procedure
 
-**IMPORTANT: Follow this procedure for every deploy to ensure rollback safety.**
-
-#### Automatic Deployment (GitHub Actions) — with rollback protection
-
-Push to `main` branch triggers `deploy.sh` via GitHub Actions SSH. The script:
-
-1. Saves current commit as rollback target
-2. Pulls new code (`git fetch origin main && git reset --hard origin/main`)
-3. Installs deps and runs **smoke test** (`from src.config import VERSION`)
-4. If smoke test fails → **rollback immediately**, service not restarted, admin notified
-5. Restarts only the services enabled by GitHub Actions flags (`RESTART_MAIN_APP_ON_PUSH`, `RESTART_SCHEDULER_ON_PUSH`, `RESTART_PROXY_ON_PUSH`)
-6. **Health check**: if the main app restart flag is on, polls for up to 30s waiting for `good_commit` to match the new commit; if the scheduler flag is on, verifies `telegram-scheduler.service` is active; if the proxy flag is on, verifies `telegram-proxy.service` is active
-7. If health check fails → **rollback + restart selected services**, admin notified via Telegram
-8. If healthy, or if no restart flags are enabled, deploy succeeds
-
-This gives full rollback protection for both import-time errors (caught by smoke test) and runtime startup errors (caught by health check).
-
-Required secrets in GitHub repo:
-- `SERVER_HOST` - Your server hostname or IP (e.g., `your-server.com` or `1.2.3.4`)
-- `SERVER_USER` - SSH username on the server (e.g., `claude-developer`)
-- `SSH_PRIVATE_KEY` - Private SSH key content (full key with `-----BEGIN ...-----` headers)
-- `SSH_PORT` - SSH port (optional, defaults to 22; only needed if you use a non-standard port)
-
-Optional GitHub repo variables:
-- `RESTART_MAIN_APP_ON_PUSH` - truthy value to restart `telegram-bot.service`
-- `RESTART_SCHEDULER_ON_PUSH` - truthy value to restart `telegram-scheduler.service`
-- `RESTART_PROXY_ON_PUSH` - truthy value to restart `telegram-proxy.service`
-
-The deploy workflow also exposes manual `workflow_dispatch` inputs for each service restart flag. Each input accepts `inherit`, `true`, or `false`; `inherit` falls back to the corresponding repo variable, while `true` and `false` override it for that run only.
-
-**Setup SSH key for passwordless deploy:**
-```bash
-# Generate a new key pair
-ssh-keygen -t ed25519 -f ~/.ssh/deploy_key -N ""
-
-# Copy PUBLIC key to your server
-ssh-copy-id -i ~/.ssh/deploy_key.pub user@your-server-host
-
-# Test passwordless SSH
-ssh -i ~/.ssh/deploy_key user@your-server-host hostname
-```
-
-Then paste the **private key** (`~/.ssh/deploy_key`) into GitHub as `SSH_PRIVATE_KEY`.
-
-#### Manual Deployment
-
-You can also run `deploy.sh` directly on the server:
-```bash
-# Protected deploy (same as GitHub Actions)
-./deploy.sh
-
-# Or manual steps:
-sudo cp telegram-bot.service /etc/systemd/system/  # only if service file changed
-sudo systemctl daemon-reload
-sudo systemctl restart telegram-bot.service
-sudo systemctl status telegram-bot.service
-cat .deploy/deploy.log | tail -5
-cat .deploy/good_commit
-```
+The live deployment is NixOS-managed systemd units plus an out-of-band copy of `src/`.
+The steps are in `DEPLOY.md`. The repository has no `deploy.sh` and no GitHub Actions
+deploy workflow (both were removed on 2026-07-14). The crash-loop protection above is
+implemented in `run.sh`.
 
 ### Startup Notification
 
@@ -327,27 +272,13 @@ Then reload: `docker exec prometheus kill -HUP 1`
 
 ## Versioning & Commit Convention
 
-**IMPORTANT: Update the version on EVERY commit** — this is mandatory. Do not skip version bumps for any reason.
+The app version is `VERSION` in `src/config.py`. Use semver: bump the patch number for
+fixes, the minor number for features, the major number for breaking changes. Bump it in
+a commit that ships a user-visible change; this file does not repeat the number.
 
-**IMPORTANT: Commit after every meaningful action** — do not batch unrelated changes into one commit. Each commit should represent one logical unit of work. Examples of when to commit:
-- After implementing a feature or fixing a bug
-- After updating documentation
-- After refactoring code
-- After adding/updating tests
-
-If a task involves multiple steps (e.g. code change + docs update + config change), commit each step separately if they are independently meaningful.
-
-Every commit message **must** start with the version prefix:
-
-```
-v0.7.0: Short description of the change
-```
-
-Rules:
-1. **Bump the version** in `src/config.py` (`VERSION`) with every commit
-2. **Update the version** in this file's header to match
-3. Use **semver**: bump patch for fixes, minor for features, major for breaking changes
-4. The commit message format is: `v<version>: <description>`
+Commit titles follow `type(scope): description (#PR)`, for example
+`fix(memory): ...`. Keep each commit to one logical unit: a feature or fix with its
+tests, a documentation update, or a refactor.
 
 ## Streaming Format (stream-json)
 

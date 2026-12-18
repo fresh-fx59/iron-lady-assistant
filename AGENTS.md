@@ -12,5 +12,5 @@ Claude Code and Codex use the same repository instructions and skills.
   binary paths, timeout, and required artifact explicit at the caller boundary.
 - Never put prompts, source posts, or tokens in argv or routine logs.
 - Preserve the existing Telegram alert, gate, retry, approval, and publish contracts.
-- Run focused checks with `TELEGRAM_BOT_TOKEN=test .venv/bin/python -m unittest
+- Run focused checks with `TELEGRAM_BOT_TOKEN=test venv/bin/python -m unittest
   tests/test_aggregator_draft_runner.py -v` before broader tests.
